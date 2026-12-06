@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Camera to Link</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111827;
+      color: #f9fafb;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: #1f2937;
+      border-radius: 16px;
+      padding: 18px;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    }
+    video, img {
+      width: 100%;
+      max-height: 55vh;
+      object-fit: cover;
+      border-radius: 12px;
+      background: #000;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    button {
+      padding: 11px 18px;
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #captureBtn { background: #f59e0b; color: #111827; }
+    #switchBtn { background: #3b82f6; color: #fff; }
+    #retakeBtn { background: #4b5563; color: #fff; display: none; }
+    #uploadBtn { background: #10b981; color: #fff; display: none; }
+    #status {
+      margin-top: 12px;
+      font-size: 14px;
+      color: #d1d5db;
+    }
+    .link-box {
+      margin-top: 14px;
+      display: none;
+      gap: 8px;
+    }
+    .link-box input {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #374151;
+      background: #111827;
+      color: #60a5fa;
+      font-size: 13px;
+    }
+    #copyBtn {
+      background: #6366f1;
+      color: #fff;
+      padding: 10px 14px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>LOJ Christ A Light 2026</h2>
+    <video id="video" autoplay playsinline></video>
+    <img id="preview" alt="Captured preview" style="display:none;" />
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <div class="actions">
+      <button id="switchBtn">Flip Camera</button>
+      <button id="captureBtn">Take Photo</button>
+      <button id="retakeBtn">Retake</button>
+      <button id="uploadBtn">Upload Photo</button>
+    </div>
+
+    <p id="status">Starting camera...</p>
+
+    <div class="link-box" id="linkBox">
+      <input type="text" id="photoUrl" readonly />
+      <button id="copyBtn">Copy</button>
+    </div>
+  </div>
+
+  <script>
+    const IMGBB_API_KEY = "85e085249d0939adcc8a92a939ad28ff";
+
+    const video = document.getElementById("video");
+    const preview = document.getElementById("preview");
+    const canvas = document.getElementById("canvas");
+    const switchBtn = document.getElementById("switchBtn");
+    const captureBtn = document.getElementById("captureBtn");
+    const retakeBtn = document.getElementById("retakeBtn");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const statusEl = document.getElementById("status");
+    const linkBox = document.getElementById("linkBox");
+    const photoUrlInput = document.getElementById("photoUrl");
+
+    let facingMode = "environment";
+    let stream = null;
+    let imageDataUrl = null;
+
+    async function initCamera() {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode },
+          audio: false
+        });
+        video.srcObject = stream;
+        statusEl.textContent = "Camera ready";
+      } catch (err) {
+        statusEl.textContent = "Camera unavailable: " + err.message;
+      }
+    }
+
+    switchBtn.addEventListener("click", () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      initCamera();
+    });
+
+    captureBtn.addEventListener("click", () => {
+      if (!video.videoWidth) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+
+      imageDataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      preview.src = imageDataUrl;
+
+      video.style.display = "none";
+      preview.style.display = "block";
+      switchBtn.style.display = "none";
+      captureBtn.style.display = "none";
+      retakeBtn.style.display = "inline-block";
+      uploadBtn.style.display = "inline-block";
+      linkBox.style.display = "none";
+      statusEl.textContent = "Photo captured";
+    });
+
+    retakeBtn.addEventListener("click", () => {
+      imageDataUrl = null;
+      preview.style.display = "none";
+      video.style.display = "block";
+      switchBtn.style.display = "inline-block";
+      captureBtn.style.display = "inline-block";
+      retakeBtn.style.display = "none";
+      uploadBtn.style.display = "none";
+      linkBox.style.display = "none";
+      statusEl.textContent = "Camera ready";
+    });
+
+    uploadBtn.addEventListener("click", async () => {
+      if (!imageDataUrl) return;
+      if (IMGBB_API_KEY === "YOUR_IMGBB_API_KEY") {
+        statusEl.textContent = "Add your ImgBB API key in the script first.";
+        return;
+      }
+
+      uploadBtn.disabled = true;
+      retakeBtn.disabled = true;
+      statusEl.textContent = "Uploading and generating link...";
+
+      const base64Image = imageDataUrl.split(",")[1];
+      const formData = new FormData();
+      formData.append("image", base64Image);
+
+      try {
+        const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          photoUrlInput.value = data.data.url;
+          linkBox.style.display = "flex";
+          statusEl.textContent = "Link ready!";
+        } else {
+          statusEl.textContent = "Upload failed: " + (data.error?.message || "Unknown error");
+        }
+      } catch (err) {
+        statusEl.textContent = "Upload error: " + err.message;
+      } finally {
+        uploadBtn.disabled = false;
+        retakeBtn.disabled = false;
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(photoUrlInput.value);
+      copyBtn.textContent = "Copied";
+      setTimeout(() => { copyBtn.textContent = "Copy"; }, 1500);
+    });
+
+    initCamera();
+  </script>
+</body>
+</html>
